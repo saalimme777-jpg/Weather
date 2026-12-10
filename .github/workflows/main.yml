@@ -1,0 +1,110 @@
+
+name: Automatic Weather History
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather-history
+  cancel-in-progress: false
+
+jobs:
+  update-weather:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch and save weather data
+        run: |
+          python3 - <<'PY'
+          import json
+          import csv
+          import os
+          import time
+          import urllib.request
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          API = "https://api.primexcloud.com/solar/plant/overview/1682008275"
+          FILE = "weather_history.txt"
+
+          url = API + "?_=" + str(int(time.time()))
+
+          request = urllib.request.Request(
+              url,
+              headers={"User-Agent": "GitHub-Actions-Weather"}
+          )
+
+          with urllib.request.urlopen(request, timeout=25) as response:
+              if response.status != 200:
+                  raise Exception("API request failed")
+              data = json.loads(response.read().decode("utf-8"))
+
+          if data.get("status") != "OK":
+              raise Exception("Invalid API response")
+
+          record = data.get("data", [{}])[0]
+
+          ws = record.get("wsSensor")
+          wd = record.get("wdSensor")
+          temp = record.get("airSensor")
+
+          if not all(
+              isinstance(v, (int, float)) and not isinstance(v, bool)
+              for v in (ws, wd, temp)
+          ):
+              raise Exception("Invalid weather sensor data")
+
+          now = datetime.now(
+              ZoneInfo("Indian/Maldives")
+          ).strftime("%Y-%m-%d %H:%M:%S")
+
+          row = [
+              now,
+              f"{float(ws):.2f}",
+              f"{float(ws) * 3.6:.2f}",
+              f"{float(wd):.1f}",
+              f"{float(temp):.2f}",
+              str(record.get("last_update", ""))
+          ]
+
+          header = [
+              "recorded_at",
+              "wind_speed_ms",
+              "wind_speed_kmh",
+              "wind_direction",
+              "temperature",
+              "sensor_updated_at"
+          ]
+
+          new_file = not os.path.exists(FILE) or os.path.getsize(FILE) == 0
+
+          with open(FILE, "a", newline="", encoding="utf-8") as f:
+              writer = csv.writer(f)
+              if new_file:
+                  writer.writerow(header)
+              writer.writerow(row)
+
+          print("Weather history updated:", row)
+          PY
+
+      - name: Commit weather history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add weather_history.txt
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Update weather history"
+            git push
+          else
+            echo "No changes to commit"
+          fi
