@@ -87,10 +87,18 @@ jobs:
           new_file = not os.path.exists(FILE) or os.path.getsize(FILE) == 0
 
           with open(FILE, "a", newline="", encoding="utf-8") as f:
-              writer = csv.writer(f)
-              if new_file:
-                  writer.writerow(header)
-              writer.writerow(row)
+          writer = csv.writer(
+        f,
+        delimiter=",",
+        quotechar='"',
+        quoting=csv.QUOTE_NONNUMERIC,
+        lineterminator="\n"
+    )
+
+    if new_file:
+        writer.writerow(header)
+
+    writer.writerow(row)
 
           print("Weather history updated:", row)
           PY
