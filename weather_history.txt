@@ -1,0 +1,2 @@
+recorded_at,wind_speed_ms,wind_speed_kmh,wind_direction,temperature,sensor_updated_at
+2026-12-10 21:39:54,3.40,12.24,264.0,28.20,2026-12-10 23:39
